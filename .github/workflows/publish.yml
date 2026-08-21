@@ -1,0 +1,51 @@
+name: Publish
+
+on:
+  push:
+    tags: ['v*']
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+
+      - name: Tag must match package.json version
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          pkg="$(node -p "require('./package.json').version")"
+          [ "$tag" = "$pkg" ] || { echo "tag $tag != package.json $pkg"; exit 1; }
+
+      - run: npm test
+
+      - name: Package
+        run: |
+          npx --yes @vscode/vsce package --no-dependencies
+          echo "VSIX=$(ls *.vsix)" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vsix
+          path: '*.vsix'
+
+      # Skips itself until VSCE_PAT exists; use the artifact above to upload by hand.
+      - name: Check Marketplace secret
+        id: vsce
+        env:
+          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+        run: echo "has=${VSCE_PAT:+yes}" >> "$GITHUB_OUTPUT"
+
+      - name: Publish to VS Code Marketplace
+        if: steps.vsce.outputs.has == 'yes'
+        run: npx --yes @vscode/vsce publish --no-dependencies --packagePath "$VSIX"
+        env:
+          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+
+      - name: Publish to Open VSX
+        run: npx --yes ovsx publish "$VSIX" -p "$OVSX_PAT"
+        env:
+          OVSX_PAT: ${{ secrets.OVSX_PAT }}

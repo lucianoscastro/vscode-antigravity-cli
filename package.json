@@ -1,0 +1,495 @@
+{
+  "name": "agy-vscode",
+  "displayName": "Antigravity for VS Code",
+  "description": "Antigravity CLI agent inside VS Code, using your Google subscription",
+  "version": "0.6.3",
+  "publisher": "LZCSoftware",
+  "license": "MIT",
+  "icon": "media/icon.png",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/lucianoscastro/vscode-antigravity.git"
+  },
+  "bugs": {
+    "url": "https://github.com/lucianoscastro/vscode-antigravity/issues"
+  },
+  "homepage": "https://github.com/lucianoscastro/vscode-antigravity#readme",
+  "engines": {
+    "vscode": "^1.94.0"
+  },
+  "categories": [
+    "AI",
+    "Chat",
+    "Programming Languages"
+  ],
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "contributes": {
+    "viewsContainers": {
+      "secondarySidebar": [
+        {
+          "id": "agy-chat",
+          "title": "Antigravity CLI",
+          "icon": "media/icon.svg"
+        }
+      ],
+      "activitybar": [
+        {
+          "id": "agy-sessions",
+          "title": "Antigravity CLI",
+          "icon": "media/icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "agy-chat": [
+        {
+          "type": "webview",
+          "id": "agy.chatView",
+          "name": "Antigravity CLI"
+        }
+      ],
+      "agy-sessions": [
+        {
+          "id": "agy.sessionsView",
+          "name": "Conversations"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "agy.sessionsView",
+        "contents": "No conversations yet.\n[Start a conversation](command:agy.openSidebar)"
+      }
+    ],
+    "commands": [
+      {
+        "command": "agy.openSidebar",
+        "title": "Antigravity: Open Chat",
+        "icon": "$(comment-discussion)"
+      },
+      {
+        "command": "agy.openEditor",
+        "title": "Antigravity: Open in New Tab"
+      },
+      {
+        "command": "agy.newConversation",
+        "title": "Antigravity: New Conversation",
+        "icon": "$(add)"
+      },
+      {
+        "command": "agy.showHistory",
+        "title": "Antigravity: Conversation History",
+        "icon": "$(history)"
+      },
+      {
+        "command": "agy.clearHistory",
+        "title": "Antigravity: Clear Conversation History"
+      },
+      {
+        "command": "agy.focus",
+        "title": "Antigravity: Focus Input"
+      },
+      {
+        "command": "agy.insertAtMention",
+        "title": "Antigravity: Insert @-Mention Reference"
+      },
+      {
+        "command": "agy.stop",
+        "title": "Antigravity: Stop Current Run"
+      },
+      {
+        "command": "agy.openTerminal",
+        "title": "Antigravity: Open in Terminal"
+      },
+      {
+        "command": "agy.managePermissions",
+        "title": "Antigravity: Manage Permissions"
+      },
+      {
+        "command": "agy.showLogs",
+        "title": "Antigravity: Show Logs"
+      },
+      {
+        "command": "agy.resumeSession",
+        "title": "Antigravity: Resume Conversation"
+      },
+      {
+        "command": "agy.renameSession",
+        "title": "Rename",
+        "icon": "$(edit)"
+      },
+      {
+        "command": "agy.deleteSession",
+        "title": "Delete",
+        "icon": "$(trash)"
+      },
+      {
+        "command": "agy.showAccount",
+        "title": "Antigravity: Account",
+        "icon": "$(account)"
+      },
+      {
+        "command": "agy.signIn",
+        "title": "Antigravity: Sign In",
+        "icon": "$(sign-in)"
+      },
+      {
+        "command": "agy.signOut",
+        "title": "Antigravity: Sign Out of This Extension",
+        "icon": "$(debug-disconnect)"
+      },
+      {
+        "command": "agy.cliLogout",
+        "title": "Antigravity: Sign Out of the CLI",
+        "icon": "$(sign-out)"
+      },
+      {
+        "command": "agy.update",
+        "title": "Antigravity: Update CLI"
+      },
+      {
+        "command": "agy.cliSetupHelp",
+        "title": "Antigravity: CLI Setup Help"
+      },
+      {
+        "command": "agy.enableEditReview",
+        "title": "Antigravity: Enable Edit Review"
+      },
+      {
+        "command": "agy.disableEditReview",
+        "title": "Antigravity: Disable Edit Review"
+      },
+      {
+        "command": "agy.toggleEditReview",
+        "title": "Antigravity: Toggle Edit Review"
+      },
+      {
+        "command": "agy.openSettings",
+        "title": "Antigravity: Open Settings",
+        "icon": "$(gear)"
+      },
+      {
+        "command": "agy.openWalkthrough",
+        "title": "Antigravity: Getting Started"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "agy.insertAtMention",
+        "key": "alt+k",
+        "when": "editorTextFocus"
+      },
+      {
+        "command": "agy.focus",
+        "key": "ctrl+escape",
+        "mac": "cmd+escape"
+      },
+      {
+        "command": "agy.newConversation",
+        "key": "ctrl+alt+n",
+        "mac": "cmd+alt+n"
+      }
+    ],
+    "menus": {
+      "editor/context": [
+        {
+          "command": "agy.insertAtMention",
+          "group": "agy@1",
+          "when": "editorHasSelection"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "agy.newConversation",
+          "when": "view == agy.chatView",
+          "group": "navigation@1"
+        },
+        {
+          "command": "agy.showHistory",
+          "when": "view == agy.chatView",
+          "group": "navigation@2"
+        },
+        {
+          "command": "agy.clearHistory",
+          "when": "view == agy.chatView",
+          "group": "1_manage"
+        },
+        {
+          "command": "agy.newConversation",
+          "when": "view == agy.sessionsView",
+          "group": "navigation@1"
+        },
+        {
+          "command": "agy.openSidebar",
+          "when": "view == agy.sessionsView",
+          "group": "navigation@2"
+        },
+        {
+          "command": "agy.managePermissions",
+          "when": "view == agy.sessionsView",
+          "group": "1_manage@1"
+        },
+        {
+          "command": "agy.openTerminal",
+          "when": "view == agy.sessionsView",
+          "group": "1_manage@2"
+        },
+        {
+          "command": "agy.showLogs",
+          "when": "view == agy.sessionsView",
+          "group": "1_manage@3"
+        },
+        {
+          "command": "agy.showAccount",
+          "when": "view == agy.sessionsView && agy:signedIn",
+          "group": "navigation@3"
+        },
+        {
+          "command": "agy.signIn",
+          "when": "view == agy.sessionsView && !agy:signedIn",
+          "group": "navigation@3"
+        },
+        {
+          "command": "agy.clearHistory",
+          "when": "view == agy.sessionsView",
+          "group": "2_danger"
+        },
+        {
+          "command": "agy.enableEditReview",
+          "when": "view == agy.sessionsView && !agy:editReview",
+          "group": "1_manage@4"
+        },
+        {
+          "command": "agy.disableEditReview",
+          "when": "view == agy.sessionsView && agy:editReview",
+          "group": "1_manage@4"
+        },
+        {
+          "command": "agy.openSettings",
+          "when": "view == agy.sessionsView",
+          "group": "1_manage@5"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "agy.renameSession",
+          "when": "view == agy.sessionsView && viewItem == agySession",
+          "group": "inline@1"
+        },
+        {
+          "command": "agy.deleteSession",
+          "when": "view == agy.sessionsView && viewItem == agySession",
+          "group": "inline@2"
+        }
+      ]
+    },
+    "configuration": [
+      {
+        "title": "Antigravity",
+        "order": 1,
+        "properties": {
+          "agy.executablePath": {
+            "type": "string",
+            "default": "",
+            "order": 1,
+            "markdownDescription": "Full path to the `agy` binary.\n\nLeave empty to auto-detect: the extension looks on your `PATH`, then at `~/.local/bin/agy` (where `agy install` puts it).\n\nSet this only if the CLI lives somewhere unusual. If the status bar shows **CLI not found**, this is the setting to fix it."
+          },
+          "agy.editReview": {
+            "type": "boolean",
+            "default": false,
+            "order": 2,
+            "markdownDescription": "Review every file the agent writes **before** it is applied.\n\nVS Code opens a diff of the proposed content and asks you to Apply or Reject; rejecting blocks the write and the file is never touched.\n\nThis installs a `PreToolUse` hook in `~/.gemini/config/hooks.json`. That location is machine-local, so your repositories stay clean, and existing hooks in that file are preserved.\n\nWhen no VS Code window is listening — for example a plain `agy` run in a terminal — edits proceed exactly as before.\n\n_Turn this off before uninstalling the extension, so the hook is removed._"
+          }
+        }
+      },
+      {
+        "title": "Model",
+        "order": 2,
+        "properties": {
+          "agy.model": {
+            "type": "string",
+            "default": "",
+            "order": 1,
+            "markdownDescription": "Model used for new conversations, e.g. `gemini-3.1-pro-high` or `claude-sonnet-4-6`.\n\nLeave empty to use the first model the CLI lists. Run `agy models` in a terminal to see the full list, or just pick one from the model menu in the chat panel — it writes this setting."
+          },
+          "agy.effort": {
+            "type": "string",
+            "default": "",
+            "order": 2,
+            "enum": [
+              "",
+              "low",
+              "medium",
+              "high"
+            ],
+            "markdownEnumDescriptions": [
+              "Use the CLI default.",
+              "Answer quickly with minimal reasoning. Cheapest on quota.",
+              "Balanced reasoning.",
+              "Think longer before answering. Best for architecture and tricky bugs; uses more quota."
+            ],
+            "markdownDescription": "How much reasoning the model does before answering (`--effort`).\n\nQuota is consumed proportionally to the tokens spent, so **high** on a large task burns through your limit noticeably faster than **low**."
+          },
+          "agy.mode": {
+            "type": "string",
+            "default": "",
+            "order": 3,
+            "enum": [
+              "",
+              "plan",
+              "accept-edits"
+            ],
+            "markdownEnumDescriptions": [
+              "Use the CLI default.",
+              "The agent plans and explains, but does not edit files. Good for exploring a change first.",
+              "The agent applies edits without stopping to ask."
+            ],
+            "markdownDescription": "Execution mode for the agent (`--mode`).\n\n`plan` is the safest way to explore a change: nothing is written. If you want edits but with a checkpoint, use `#agy.editReview#` instead."
+          },
+          "agy.agent": {
+            "type": "string",
+            "default": "",
+            "order": 4,
+            "markdownDescription": "Custom agent to run as (`--agent`).\n\nLeave empty for the default agent. Run `agy agents` to list the ones you have defined; if that prints nothing, you have no custom agents and this setting does nothing."
+          }
+        }
+      },
+      {
+        "title": "Permissions",
+        "order": 3,
+        "properties": {
+          "agy.permissionMode": {
+            "type": "string",
+            "default": "approve",
+            "order": 1,
+            "enum": [
+              "approve",
+              "skip"
+            ],
+            "markdownEnumDescriptions": [
+              "Recommended. Tools needing permission are blocked; the panel offers to grant the rule and retry.",
+              "**Dangerous.** Passes `--dangerously-skip-permissions`: the agent runs any command without asking."
+            ],
+            "markdownDescription": "How to handle tools that need permission, such as running shell commands.\n\nIn headless mode the CLI cannot prompt, so with **approve** a blocked tool appears in the chat with an *Allow … and retry* button. Accepting writes an allow-rule to `~/.gemini/antigravity-cli/settings.json` and re-runs the turn on the same conversation.\n\nReview or revoke those rules any time with **Antigravity: Manage Permissions**."
+          },
+          "agy.sandbox": {
+            "type": "boolean",
+            "default": false,
+            "order": 2,
+            "markdownDescription": "Run the agent with terminal restrictions (`--sandbox`).\n\nLimits what shell commands can reach. Useful when letting the agent work unattended; some legitimate commands may fail under it."
+          }
+        }
+      },
+      {
+        "title": "Editor Integration",
+        "order": 4,
+        "properties": {
+          "agy.includeDiagnostics": {
+            "type": "boolean",
+            "default": true,
+            "order": 1,
+            "markdownDescription": "Send the active file's errors and warnings along with your message.\n\nLets you say \"fix this\" without pasting the error. Only errors and warnings are sent (hints are skipped), capped at 20 entries."
+          },
+          "agy.useCtrlEnterToSend": {
+            "type": "boolean",
+            "default": false,
+            "order": 2,
+            "markdownDescription": "Send with `Ctrl+Enter` (`Cmd+Enter` on macOS) instead of `Enter`.\n\nWhen on, `Enter` inserts a newline — better if you often write multi-line prompts."
+          }
+        }
+      },
+      {
+        "title": "Advanced",
+        "order": 5,
+        "properties": {
+          "agy.printTimeoutMinutes": {
+            "type": "number",
+            "default": 30,
+            "minimum": 1,
+            "maximum": 600,
+            "order": 1,
+            "markdownDescription": "How long a single run may take before the CLI gives up (`--print-timeout`).\n\nRaise it for long refactors across many files. The Stop button cancels a run at any time, regardless of this value."
+          },
+          "agy.environmentVariables": {
+            "type": "object",
+            "default": {},
+            "order": 2,
+            "additionalProperties": {
+              "type": "string"
+            },
+            "markdownDescription": "Extra environment variables for the `agy` process, as key/value pairs.\n\nExample: `{ \"HTTPS_PROXY\": \"http://proxy:8080\" }`.\n\nThese are added to the environment VS Code already passes through."
+          }
+        }
+      }
+    ],
+    "walkthroughs": [
+      {
+        "id": "agy.setup",
+        "title": "Set up Antigravity",
+        "description": "Use your Google subscription from inside VS Code — no API key.",
+        "steps": [
+          {
+            "id": "install-cli",
+            "title": "Install the Antigravity CLI",
+            "description": "This extension drives the `agy` command-line tool, so it must be installed.\n\nIf the status bar shows **CLI not found**, start here.\n\n[Open install page](https://antigravity.google/docs/cli)\n[Set the path manually](command:agy.openSettings)",
+            "media": {
+              "markdown": "media/walkthrough/install.md"
+            },
+            "completionEvents": [
+              "onCommand:agy.openSettings"
+            ]
+          },
+          {
+            "id": "sign-in",
+            "title": "Sign in with Google",
+            "description": "Sign-in happens once, in the CLI itself — the extension never handles your credentials.\n\nIt opens a terminal running `agy`; sign in there and come back.\n\n[Sign in](command:agy.signIn)",
+            "media": {
+              "markdown": "media/walkthrough/signin.md"
+            },
+            "completionEvents": [
+              "onCommand:agy.signIn"
+            ]
+          },
+          {
+            "id": "open-chat",
+            "title": "Open the chat",
+            "description": "The panel lives in the secondary side bar, next to your other chats.\n\nType `/` for commands and skills, `@` to mention a file, or press `Alt+K` in the editor to send the current selection.\n\n[Open chat](command:agy.openSidebar)",
+            "media": {
+              "markdown": "media/walkthrough/chat.md"
+            },
+            "completionEvents": [
+              "onCommand:agy.openSidebar"
+            ]
+          },
+          {
+            "id": "edit-review",
+            "title": "Decide how edits are applied",
+            "description": "By default the agent writes files directly, and the panel lists what changed with Diff and Revert per file.\n\nTurn on **Edit review** to approve each write before it happens.\n\n[Open settings](command:agy.openSettings)",
+            "media": {
+              "markdown": "media/walkthrough/review.md"
+            },
+            "completionEvents": [
+              "onSettingChanged:agy.editReview"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "scripts": {
+    "build": "tsc",
+    "watch": "tsc --watch",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run build && node --test test/*.test.ts",
+    "vscode:prepublish": "npm run build",
+    "package": "npx --yes @vscode/vsce package --no-dependencies"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "@types/vscode": "^1.94.0",
+    "typescript": "^5.7.2"
+  }
+}
