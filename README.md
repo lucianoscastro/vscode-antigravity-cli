@@ -66,6 +66,12 @@ Review or revoke rules with `Antigravity: Manage Permissions`. Setting
 `agy.permissionMode` to `skip` passes `--dangerously-skip-permissions` instead,
 which lets the agent run anything without asking.
 
+File edits are the exception: the CLI's own default mode (`request-review`)
+stops before every write for a review it cannot show headlessly, so each new
+file would need its own `write_file(...)` rule. `agy.mode` therefore defaults to
+`accept-edits`, which leaves shell commands gated but lets edits through — use
+`agy.editReview` when you want to see them first.
+
 ## Settings
 
 | Setting | Default | Purpose |
@@ -73,7 +79,7 @@ which lets the agent run anything without asking.
 | `agy.executablePath` | auto | Path to `agy` (PATH, then `~/.local/bin/agy`) |
 | `agy.model` | CLI default | e.g. `gemini-3.1-pro-high`, `claude-sonnet-4-6` |
 | `agy.effort` | CLI default | `low` / `medium` / `high` |
-| `agy.mode` | CLI default | `plan` / `accept-edits` |
+| `agy.mode` | `accept-edits` | `plan` / `accept-edits` / empty for the CLI default |
 | `agy.permissionMode` | `approve` | `approve` or `skip` |
 | `agy.sandbox` | `false` | Run with terminal restrictions |
 | `agy.includeDiagnostics` | `true` | Send errors/warnings for the active file |

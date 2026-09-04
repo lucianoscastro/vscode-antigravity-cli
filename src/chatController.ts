@@ -6,7 +6,7 @@ import { composePrompt, currentContext } from './editorContext';
 import { TOKEN_ENV } from './approval';
 import { writtenPath } from './changes';
 import { addAllowRule } from './permissions';
-import { applyStepUpdate, describeUsage } from './transcript';
+import { applyStepUpdate, describeUsage, lastToolOfRun, resultStatusMessage } from './transcript';
 import { newSession, titleFrom, type ChatMessage, type Session, type SessionStore } from './sessions';
 import type { StreamEvent } from './types';
 
@@ -69,7 +69,8 @@ export class ChatController {
     this.session = session ?? newSession(defaultCwd());
   }
 
-  setApprovalToken(token: string): void {
+  /** Undefined while edit review is off, which keeps the hook fail-open. */
+  setApprovalToken(token: string | undefined): void {
     this.approvalToken = token;
   }
 
@@ -312,12 +313,17 @@ export class ChatController {
     }
 
     if (event.event === 'result') {
-      if (event.result.status !== 'SUCCESS') {
-        this.append({ role: 'error', text: `Run finished with status ${event.result.status}` });
-      }
+      const statusMessage = resultStatusMessage(event.result, lastToolOfRun(this.session.messages, this.runId));
+      if (statusMessage && !this.hasEquivalentNotice(statusMessage)) this.append(statusMessage);
       const summary = describeUsage(event.result.usage, event.result.duration_seconds);
       if (summary) this.session.messages.push({ role: 'usage', text: summary });
     }
+  }
+
+  private hasEquivalentNotice(message: ChatMessage): boolean {
+    return message.role === 'notice'
+      && message.rule !== undefined
+      && this.session.messages.some((m) => m.role === 'notice' && m.rule === message.rule && m.text === message.text);
   }
 }
 

@@ -1,20 +1,39 @@
-name: Publish
+name: Publish VS Code Extension
 
 on:
+  workflow_dispatch:
   push:
-    tags: ['v*']
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: publish-vscode-marketplace
+  cancel-in-progress: false
 
 jobs:
   publish:
+    name: Publish to Visual Studio Marketplace
     runs-on: ubuntu-latest
+    environment: marketplace
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: 22
+          cache: npm
+
       - run: npm ci
 
+      - name: Validate publisher
+        run: node -e "const pkg = require('./package.json'); if (pkg.publisher !== 'LZCSoftware') { console.error('publisher ' + pkg.publisher + ' != LZCSoftware'); process.exit(1); }"
+
       - name: Tag must match package.json version
+        if: startsWith(github.ref, 'refs/tags/')
         run: |
           tag="${GITHUB_REF_NAME#v}"
           pkg="$(node -p "require('./package.json').version")"
@@ -24,7 +43,7 @@ jobs:
 
       - name: Package
         run: |
-          npx --yes @vscode/vsce package --no-dependencies
+          npm run package
           echo "VSIX=$(ls *.vsix)" >> "$GITHUB_ENV"
 
       - uses: actions/upload-artifact@v4
@@ -32,20 +51,5 @@ jobs:
           name: vsix
           path: '*.vsix'
 
-      # Skips itself until VSCE_PAT exists; use the artifact above to upload by hand.
-      - name: Check Marketplace secret
-        id: vsce
-        env:
-          VSCE_PAT: ${{ secrets.VSCE_PAT }}
-        run: echo "has=${VSCE_PAT:+yes}" >> "$GITHUB_OUTPUT"
-
       - name: Publish to VS Code Marketplace
-        if: steps.vsce.outputs.has == 'yes'
-        run: npx --yes @vscode/vsce publish --no-dependencies --packagePath "$VSIX"
-        env:
-          VSCE_PAT: ${{ secrets.VSCE_PAT }}
-
-      - name: Publish to Open VSX
-        run: npx --yes ovsx publish "$VSIX" -p "$OVSX_PAT"
-        env:
-          OVSX_PAT: ${{ secrets.OVSX_PAT }}
+        run: npx --yes @vscode/vsce@3.9.2 publish --oidc --no-dependencies --packagePath "$VSIX"

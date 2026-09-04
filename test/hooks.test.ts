@@ -3,19 +3,19 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { bridgeCommand, disableEditReview, enableEditReview, isEnabled, HOOK_NAME } from '../dist/hooksConfig.js';
+import { bridgeCommand, disableEditReview, enableEditReview, isEnabled, syncEditReview, HOOK_NAME } from '../dist/hooksConfig.js';
 import { proposedEdit, socketPathFor } from '../dist/approval.js';
 
 function scratch() {
   const dir = mkdtempSync(join(tmpdir(), 'agy-hooks-'));
-  return { hooks: join(dir, 'hooks.json'), bridge: join(dir, 'bridge.js') };
+  return { hooks: join(dir, 'hooks.json'), bridge: join(dir, 'bridge.js'), dest: join(dir, 'installed-bridge.js') };
 }
 
 test('enabling installs a PreToolUse hook for the edit tools', () => {
-  const { hooks, bridge } = scratch();
+  const { hooks, bridge, dest } = scratch();
   writeFileSync(bridge, '// bridge');
 
-  enableEditReview(bridge, '/usr/share/code/code', hooks);
+  enableEditReview(bridge, '/usr/share/code/code', hooks, dest);
 
   const written = JSON.parse(readFileSync(hooks, 'utf8'));
   const entry = written[HOOK_NAME].PreToolUse[0];
@@ -27,11 +27,11 @@ test('enabling installs a PreToolUse hook for the edit tools', () => {
 });
 
 test('enabling preserves hooks the user already had', () => {
-  const { hooks, bridge } = scratch();
+  const { hooks, bridge, dest } = scratch();
   writeFileSync(bridge, '// bridge');
   writeFileSync(hooks, JSON.stringify({ 'my-linter': { PostToolUse: [{ matcher: 'run_command', hooks: [] }] } }));
 
-  enableEditReview(bridge, '/usr/share/code/code', hooks);
+  enableEditReview(bridge, '/usr/share/code/code', hooks, dest);
 
   const written = JSON.parse(readFileSync(hooks, 'utf8'));
   assert.ok(written['my-linter'], 'existing hook must survive');
@@ -39,10 +39,10 @@ test('enabling preserves hooks the user already had', () => {
 });
 
 test('disabling removes only our entry', () => {
-  const { hooks, bridge } = scratch();
+  const { hooks, bridge, dest } = scratch();
   writeFileSync(bridge, '// bridge');
   writeFileSync(hooks, JSON.stringify({ 'my-linter': { PostToolUse: [] } }));
-  enableEditReview(bridge, '/usr/share/code/code', hooks);
+  enableEditReview(bridge, '/usr/share/code/code', hooks, dest);
 
   assert.equal(disableEditReview(hooks), true);
   const written = JSON.parse(readFileSync(hooks, 'utf8'));
@@ -80,4 +80,30 @@ test('socket paths are per-workspace and stable', () => {
   const b = socketPathFor('/home/u/projectB');
   assert.notEqual(a, b, 'different workspaces must not share a socket');
   assert.equal(a, socketPathFor('/home/u/projectA'), 'same workspace is stable');
+});
+
+test('the hook stays off tools it cannot decide', () => {
+  const { hooks, bridge, dest } = scratch();
+  writeFileSync(bridge, '// bridge');
+
+  enableEditReview(bridge, '/usr/share/code/code', hooks, dest);
+
+  const { matcher } = JSON.parse(readFileSync(hooks, 'utf8'))[HOOK_NAME].PreToolUse[0];
+  // A hook `allow` does not grant the CLI's permission check, so matching
+  // run_command would only add a dialog and still let the run be cancelled.
+  assert.doesNotMatch(matcher, /run_command/);
+});
+
+test('an installation with an outdated matcher is rewritten', () => {
+  const { hooks, bridge, dest } = scratch();
+  writeFileSync(bridge, '// bridge');
+  enableEditReview(bridge, '/usr/share/code/code', hooks, dest);
+
+  const stale = JSON.parse(readFileSync(hooks, 'utf8'));
+  stale[HOOK_NAME].PreToolUse[0].matcher = 'write_to_file';
+  writeFileSync(hooks, JSON.stringify(stale));
+
+  assert.equal(syncEditReview(bridge, '/usr/share/code/code', hooks, dest), true, 'must reinstall');
+  assert.match(JSON.parse(readFileSync(hooks, 'utf8'))[HOOK_NAME].PreToolUse[0].matcher, /notebook_edit/);
+  assert.equal(syncEditReview(bridge, '/usr/share/code/code', hooks, dest), false, 'already current');
 });

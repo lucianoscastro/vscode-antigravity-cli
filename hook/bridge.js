@@ -22,8 +22,10 @@ const crypto = require('node:crypto');
 
 const ALLOW = { decision: 'allow' };
 const CONNECT_TIMEOUT_MS = 2000;
+const SOCKET_APPEAR_TIMEOUT_MS = 10_000;
 /** Under the hooks.json timeout so we answer before the CLI kills us. */
 const DECISION_TIMEOUT_MS = 110_000;
+const SOCKET_POLL_MS = 100;
 
 const token = process.env.AGY_VSCODE_APPROVAL_TOKEN || '';
 const authenticated = token.length > 0;
@@ -43,6 +45,23 @@ function socketPathFor(workspace) {
   return process.platform === 'win32'
     ? path.join('\\\\.\\pipe', `agy-vscode-${name}`)
     : path.join(socketDir(), `${name}.sock`);
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function waitForSocket(socketPath, timeoutMs = CONNECT_TIMEOUT_MS, exists = fs.existsSync, pause = sleep) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (exists(socketPath)) return true;
+    await pause(Math.min(SOCKET_POLL_MS, deadline - Date.now()));
+  }
+  return exists(socketPath);
+}
+
+function shouldBypassApproval(authenticatedRun) {
+  return !authenticatedRun;
 }
 
 function readStdin() {
@@ -103,13 +122,15 @@ async function main() {
     const workspace = payload?.workspacePaths?.[0];
     if (!workspace) {
       decision = ALLOW;
+    } else if (shouldBypassApproval(authenticated)) {
+      decision = ALLOW;
     } else {
       const socketPath = socketPathFor(workspace);
-      // Nothing listening at all: skip the connect attempt in the common
-      // terminal case, but still fail closed for extension-started runs.
-      decision = fs.existsSync(socketPath) || process.platform === 'win32'
-        ? await ask(socketPath, payload)
-        : onFailure();
+      if (process.platform !== 'win32' && !(await waitForSocket(socketPath, SOCKET_APPEAR_TIMEOUT_MS))) {
+        decision = onFailure();
+      } else {
+        decision = await ask(socketPath, payload);
+      }
     }
   } catch {
     decision = onFailure();
@@ -117,4 +138,6 @@ async function main() {
   process.stdout.write(JSON.stringify(decision ?? onFailure()));
 }
 
-void main();
+if (require.main === module) void main();
+
+module.exports = { shouldBypassApproval, waitForSocket };

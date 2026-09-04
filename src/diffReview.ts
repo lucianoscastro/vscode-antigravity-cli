@@ -34,13 +34,15 @@ export async function reviewEdit(
   payload: ToolCallPayload,
   provider: ProposedContentProvider,
 ): Promise<Decision> {
+  const toolName = payload.toolCall?.name ?? 'edit';
   const edit = proposedEdit(payload);
-  if (!edit) return { decision: 'allow' };
+  // An edit tool whose target we cannot read still writes to disk. Applying it
+  // unseen would defeat the review, so ask before letting it through.
+  if (!edit) return confirmBlind(toolName);
 
   const uri = vscode.Uri.file(edit.path);
   const relative = vscode.workspace.asRelativePath(uri);
   const exists = existsSync(edit.path);
-  const toolName = payload.toolCall?.name ?? 'edit';
 
   const guard = pathConcern(edit.path, payload.workspacePaths ?? []);
   // Losing unsaved work is worse than a rejected edit, so say so up front.
@@ -84,6 +86,19 @@ export async function reviewEdit(
     'Reject',
   );
 
+  return choice === 'Apply'
+    ? { decision: 'allow' }
+    : { decision: 'deny', reason: 'The user rejected the edit in VS Code.' };
+}
+
+/** An edit tool we cannot preview: name it and let the user decide. */
+async function confirmBlind(toolName: string): Promise<Decision> {
+  const choice = await vscode.window.showWarningMessage(
+    'Apply this edit?',
+    { modal: true, detail: `${toolName} is about to write, and its target could not be read from the tool call.` },
+    'Apply',
+    'Reject',
+  );
   return choice === 'Apply'
     ? { decision: 'allow' }
     : { decision: 'deny', reason: 'The user rejected the edit in VS Code.' };

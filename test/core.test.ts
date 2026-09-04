@@ -4,7 +4,7 @@ import { mkdtempSync, writeFileSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buildArgs, createNdjsonParser } from '../dist/cli.js';
-import { addAllowRule, commandBinary, listAllowRules, ruleForDeniedStep } from '../dist/permissions.js';
+import { addAllowRule, commandBinary, hookDenialReason, listAllowRules, ruleForDeniedError, ruleForDeniedStep, ruleForTool } from '../dist/permissions.js';
 import type { StreamEvent, StepUpdate } from '../src/types.ts';
 
 test('ndjson parser reassembles events split across chunks', () => {
@@ -79,6 +79,25 @@ test('a denied run_command maps to a command() rule', () => {
   assert.equal(denied?.detail, 'npm test');
 });
 
+test('a denied result command error maps to an approvable rule', () => {
+  const denied = ruleForDeniedError(
+    'permission check failed for command "dotnet test ArchCentral.sln": user denied permission to run command:\n'
+      + 'dotnet test ArchCentral.sln',
+  );
+
+  assert.equal(denied?.rule, 'command(dotnet)');
+  assert.equal(denied?.detail, 'dotnet test ArchCentral.sln');
+});
+
+test('a denied result write error maps to an approvable rule', () => {
+  const denied = ruleForDeniedError(
+    'permission check failed for write_file "/home/u/project/src/App.tsx": user denied permission',
+  );
+
+  assert.equal(denied?.rule, 'write_file(/home/u/project/src/App.tsx)');
+  assert.equal(denied?.detail, '/home/u/project/src/App.tsx');
+});
+
 test('a successful tool step is not treated as a denial', () => {
   const step: StepUpdate = {
     conversation_id: 'c',
@@ -113,4 +132,24 @@ test('addAllowRule creates the file when it does not exist', () => {
   const path = join(mkdtempSync(join(tmpdir(), 'agy-')), 'nested', 'settings.json');
   assert.equal(addAllowRule('command(git)', path), true);
   assert.deepEqual(listAllowRules(path), ['command(git)']);
+});
+
+test('ruleForTool maps a call to the rule that would allow it', () => {
+  assert.deepEqual(ruleForTool('run_command', { CommandLine: 'bash scripts/check.sh' }), {
+    toolName: 'run_command',
+    rule: 'command(bash)',
+    detail: 'bash scripts/check.sh',
+  });
+  assert.equal(ruleForTool('replace_file_content', { TargetFile: '/w/a.cs' })?.rule, 'write_file(/w/a.cs)');
+  assert.equal(ruleForTool('call_mcp_tool', { ServerName: 'atlassian', ToolName: 'getJiraIssue' })?.rule, 'mcp(atlassian/getJiraIssue)');
+  assert.equal(ruleForTool('view_file', { AbsolutePath: '/w/a.cs' }), undefined, 'reads are never gated');
+});
+
+test('hookDenialReason only fires for our own hook', () => {
+  assert.equal(
+    hookDenialReason('tool call denied by pre-tool hook: Antigravity could not reach VS Code for approval.'),
+    'Antigravity could not reach VS Code for approval.',
+  );
+  assert.equal(hookDenialReason('permission check failed for command "npm test"'), undefined);
+  assert.equal(hookDenialReason(undefined), undefined);
 });

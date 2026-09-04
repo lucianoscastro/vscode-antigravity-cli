@@ -2,18 +2,18 @@
   "name": "agy-vscode",
   "displayName": "Antigravity for VS Code",
   "description": "Antigravity CLI agent inside VS Code, using your Google subscription",
-  "version": "0.6.3",
+  "version": "0.6.6",
   "publisher": "LZCSoftware",
   "license": "MIT",
   "icon": "media/icon.png",
   "repository": {
     "type": "git",
-    "url": "https://github.com/lucianoscastro/vscode-antigravity.git"
+    "url": "https://github.com/lucianoscastro/vscode-antigravity-cli.git"
   },
   "bugs": {
-    "url": "https://github.com/lucianoscastro/vscode-antigravity/issues"
+    "url": "https://github.com/lucianoscastro/vscode-antigravity-cli/issues"
   },
-  "homepage": "https://github.com/lucianoscastro/vscode-antigravity#readme",
+  "homepage": "https://github.com/lucianoscastro/vscode-antigravity-cli#readme",
   "engines": {
     "vscode": "^1.94.0"
   },
@@ -68,7 +68,7 @@
       {
         "command": "agy.openSidebar",
         "title": "Antigravity: Open Chat",
-        "icon": "$(comment-discussion)"
+        "icon": "media/icon.svg"
       },
       {
         "command": "agy.openEditor",
@@ -118,12 +118,12 @@
       },
       {
         "command": "agy.renameSession",
-        "title": "Rename",
+        "title": "Antigravity: Rename Conversation",
         "icon": "$(edit)"
       },
       {
         "command": "agy.deleteSession",
-        "title": "Delete",
+        "title": "Antigravity: Delete Conversation",
         "icon": "$(trash)"
       },
       {
@@ -194,6 +194,12 @@
       }
     ],
     "menus": {
+      "editor/title": [
+        {
+          "command": "agy.openSidebar",
+          "group": "navigation"
+        }
+      ],
       "editor/context": [
         {
           "command": "agy.insertAtMention",
@@ -335,7 +341,7 @@
           },
           "agy.mode": {
             "type": "string",
-            "default": "",
+            "default": "accept-edits",
             "order": 3,
             "enum": [
               "",
@@ -343,11 +349,11 @@
               "accept-edits"
             ],
             "markdownEnumDescriptions": [
-              "Use the CLI default.",
+              "Use the CLI default (`request-review`), which cannot ask for a file edit in headless mode: every write is auto-denied and the run is cancelled until you allow the file in the chat.",
               "The agent plans and explains, but does not edit files. Good for exploring a change first.",
               "The agent applies edits without stopping to ask."
             ],
-            "markdownDescription": "Execution mode for the agent (`--mode`).\n\n`plan` is the safest way to explore a change: nothing is written. If you want edits but with a checkpoint, use `#agy.editReview#` instead."
+            "markdownDescription": "Execution mode for the agent (`--mode`).\n\n`accept-edits` is the default because the CLI's own default stops before every file write for a review it cannot show in headless mode, which cancels the run.\n\n`plan` is the safest way to explore a change: nothing is written. If you want edits but with a checkpoint, use `#agy.editReview#` instead."
           },
           "agy.agent": {
             "type": "string",
@@ -485,7 +491,7 @@
     "typecheck": "tsc --noEmit",
     "test": "npm run build && node --test test/*.test.ts",
     "vscode:prepublish": "npm run build",
-    "package": "npx --yes @vscode/vsce package --no-dependencies"
+    "package": "npx --yes @vscode/vsce@3.9.2 package --no-dependencies"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",

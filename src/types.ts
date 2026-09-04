@@ -39,6 +39,7 @@ export interface RunResult {
   conversation_id: string;
   status: 'SUCCESS' | 'ERROR' | string;
   response?: string;
+  error?: string;
   duration_seconds?: number;
   num_turns?: number;
   usage?: Usage;

@@ -1,6 +1,7 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { EDIT_TOOLS } from './permissions';
 
 /** Machine-local customization root, so user repositories stay clean. */
 export const CONFIG_DIR = join(homedir(), '.gemini', 'config');
@@ -12,7 +13,7 @@ export const HOOK_NAME = 'agy-vscode-approval';
 /** Bridge lives at a stable path so hooks.json survives extension updates. */
 export const BRIDGE_PATH = join(CONFIG_DIR, 'agy-vscode-bridge.js');
 
-const EDIT_TOOLS = 'write_to_file|replace_file_content|multi_replace_file_content|sed_file|notebook_edit';
+const MATCHER = EDIT_TOOLS.join('|');
 
 /** Seconds the CLI waits for us; the bridge answers before this elapses. */
 const HOOK_TIMEOUT_SECONDS = 120;
@@ -47,21 +48,23 @@ export function bridgeCommand(
 }
 
 /** Current entry, so we can tell whether an update changed it. */
-function installedCommand(path = HOOKS_PATH): string | undefined {
+function installedEntry(path = HOOKS_PATH): { command?: string; matcher?: string } {
   try {
     const entry = readHooks(path)[HOOK_NAME] as
-      | { PreToolUse?: Array<{ hooks?: Array<{ command?: string }> }> }
+      | { PreToolUse?: Array<{ matcher?: string; hooks?: Array<{ command?: string }> }> }
       | undefined;
-    return entry?.PreToolUse?.[0]?.hooks?.[0]?.command;
+    const group = entry?.PreToolUse?.[0];
+    return { command: group?.hooks?.[0]?.command, matcher: group?.matcher };
   } catch {
-    return undefined;
+    return {};
   }
 }
 
 /**
  * Keep an existing installation valid after the extension or VS Code updates:
- * the bridge is re-copied and the command re-pointed at the current binary.
- * Does nothing when edit review was never enabled.
+ * the bridge is re-copied, and the command and matcher are rewritten when they
+ * no longer match this version. Does nothing when edit review was never
+ * enabled.
  */
 export function syncEditReview(
   sourceBridge: string,
@@ -70,9 +73,9 @@ export function syncEditReview(
   bridgeDest = BRIDGE_PATH,
 ): boolean {
   if (!isEnabled(path)) return false;
-  const expected = bridgeCommand(execPath, bridgeDest);
-  if (installedCommand(path) === expected && existsSync(bridgeDest)) {
-    // Command is right, but the bridge itself may be from an older version.
+  const installed = installedEntry(path);
+  if (installed.command === bridgeCommand(execPath, bridgeDest) && installed.matcher === MATCHER && existsSync(bridgeDest)) {
+    // Entry is right, but the bridge itself may be from an older version.
     copyFileSync(sourceBridge, bridgeDest);
     return false;
   }
@@ -106,7 +109,7 @@ export function enableEditReview(
   hooks[HOOK_NAME] = {
     PreToolUse: [
       {
-        matcher: EDIT_TOOLS,
+        matcher: MATCHER,
         hooks: [
           {
             type: 'command',

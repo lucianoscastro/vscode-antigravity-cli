@@ -1,6 +1,6 @@
-import { ruleForDeniedStep } from './permissions';
+import { hookDenialReason, ruleForDeniedError, ruleForDeniedStep, ruleForTool } from './permissions';
 import type { ChatMessage } from './sessions';
-import type { StepUpdate, Usage } from './types';
+import type { RunResult, StepUpdate, Usage } from './types';
 
 /** Short human label for a tool call, e.g. `run_command: npm test`. */
 export function describeTool(name = 'tool', params?: Record<string, unknown>): string {
@@ -44,6 +44,54 @@ export function referencedFile(params?: Record<string, unknown>): string | undef
   return undefined;
 }
 
+function firstLine(text: string): string {
+  return text.split('\n').find((line) => line.trim())?.trim() ?? text.trim();
+}
+
+/**
+ * The tool row this run was on, so a run that died mid-tool can name it.
+ * `findLast` is ES2023; this file targets ES2022.
+ */
+export function lastToolOfRun(messages: ChatMessage[], runId: number): ChatMessage | undefined {
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    const message = messages[i];
+    if (message.role === 'tool' && message.stepKey?.startsWith(`${runId}:`)) return message;
+  }
+  return undefined;
+}
+
+export function resultStatusMessage(result: RunResult, pendingTool?: ChatMessage): ChatMessage | undefined {
+  if (result.status === 'SUCCESS') return undefined;
+
+  const denied = ruleForDeniedError(result.error);
+  if (denied) {
+    return {
+      role: 'notice',
+      text: `Blocked: \`${denied.detail}\``,
+      toolName: denied.toolName,
+      rule: denied.rule,
+    };
+  }
+
+  // Print mode cannot prompt: the CLI soft-denies the tool it was on and ends
+  // the whole run as CANCELED, with no error text and no ERROR step. The tool
+  // row is the only evidence of what actually needed permission.
+  if (result.status === 'CANCELED' && pendingTool?.rule) {
+    return {
+      role: 'notice',
+      text: `Blocked: \`${pendingTool.text}\` needs permission, and the CLI cannot ask for it from the panel.`,
+      toolName: pendingTool.toolName,
+      rule: pendingTool.rule,
+    };
+  }
+
+  const detail = result.error ? `: ${firstLine(result.error)}` : '';
+  return {
+    role: result.response?.trim() ? 'notice' : 'error',
+    text: `Run finished with status ${result.status}${detail}`,
+  };
+}
+
 /**
  * Fold one stream event into the transcript, mutating `messages`.
  *
@@ -67,6 +115,14 @@ export function applyStepUpdate(messages: ChatMessage[], step: StepUpdate, runId
 
   if (step.step_type !== 'tool') return false;
 
+  // Our own hook refused it. There is no rule to add: the answer came from the
+  // review dialog, so an "Allow ... and retry" button would be a lie.
+  const hookDenial = step.state === 'ERROR' ? hookDenialReason(step.tool_info?.error?.message) : undefined;
+  if (hookDenial) {
+    messages.push({ role: 'notice', text: `Blocked in VS Code: ${hookDenial}`, toolName: step.tool_name });
+    return true;
+  }
+
   const denied = ruleForDeniedStep(step);
   if (denied) {
     messages.push({
@@ -88,6 +144,8 @@ export function applyStepUpdate(messages: ChatMessage[], step: StepUpdate, runId
       state: step.state,
       stepKey,
       filePath: referencedFile(step.tool_info?.parameters),
+      // Kept for a run that dies on this tool without ever reporting an error.
+      rule: ruleForTool(step.tool_name ?? '', step.tool_info?.parameters)?.rule,
     });
   }
   return true;

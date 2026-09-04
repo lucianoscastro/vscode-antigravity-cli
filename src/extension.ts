@@ -61,8 +61,32 @@ export function activate(context: vscode.ExtensionContext): void {
     await vscode.commands.executeCommand('agy.chatView.focus');
   });
 
-  command('agy.renameSession', async (item: { session?: { id: string; title: string } }) => {
-    const session = item?.session;
+  command('agy.renameSession', async (target?: { session?: { id: string; title: string } } | { id: string; title?: string } | string) => {
+    let session: { id: string; title: string } | undefined;
+    if (typeof target === 'string') {
+      session = store.get(target);
+    } else if (target && 'session' in target && target.session) {
+      session = target.session;
+    } else if (target && 'id' in target && typeof target.id === 'string') {
+      session = store.get(target.id) ?? { id: target.id, title: target.title ?? 'Conversation' };
+    } else {
+      const sessions = store.history();
+      if (sessions.length === 0) {
+        void vscode.window.showInformationMessage('No conversations to rename.');
+        return;
+      }
+      const picked = await vscode.window.showQuickPick(
+        sessions.map((s) => ({
+          label: `$(comment) ${s.title}`,
+          description: relativeTime(s.updatedAt),
+          detail: `${s.messages.filter((m) => m.role === 'user').length} messages · ${s.cwd}`,
+          session: s,
+        })),
+        { placeHolder: 'Select a conversation to rename', matchOnDetail: true },
+      );
+      if (!picked) return;
+      session = picked.session;
+    }
     if (!session) return;
     const title = await vscode.window.showInputBox({
       prompt: 'Rename conversation',
@@ -74,8 +98,32 @@ export function activate(context: vscode.ExtensionContext): void {
     }
   });
 
-  command('agy.deleteSession', async (item: { session?: { id: string; title: string } }) => {
-    const session = item?.session;
+  command('agy.deleteSession', async (target?: { session?: { id: string; title: string } } | { id: string; title?: string } | string) => {
+    let session: { id: string; title: string } | undefined;
+    if (typeof target === 'string') {
+      session = store.get(target);
+    } else if (target && 'session' in target && target.session) {
+      session = target.session;
+    } else if (target && 'id' in target && typeof target.id === 'string') {
+      session = store.get(target.id) ?? { id: target.id, title: target.title ?? 'Conversation' };
+    } else {
+      const sessions = store.history();
+      if (sessions.length === 0) {
+        void vscode.window.showInformationMessage('No conversations to delete.');
+        return;
+      }
+      const picked = await vscode.window.showQuickPick(
+        sessions.map((s) => ({
+          label: `$(comment) ${s.title}`,
+          description: relativeTime(s.updatedAt),
+          detail: `${s.messages.filter((m) => m.role === 'user').length} messages · ${s.cwd}`,
+          session: s,
+        })),
+        { placeHolder: 'Select a conversation to delete', matchOnDetail: true },
+      );
+      if (!picked) return;
+      session = picked.session;
+    }
     if (!session) return;
     const confirm = await vscode.window.showWarningMessage(
       `Delete "${session.title}"?`,
@@ -298,14 +346,16 @@ export function activate(context: vscode.ExtensionContext): void {
   );
 
   const workspaceRoot = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+  // The token tells the hook this run came from us, so it fails closed. It is
+  // handed to the controller only while edit review is on: with the hook
+  // uninstalled there is nobody to answer, and a token would deny every edit.
+  let approvalToken: string | undefined;
   if (workspaceRoot) {
-    // The token tells the hook this run came from us, so it fails closed.
-    const token = newToken();
-    controller.setApprovalToken(token);
+    approvalToken = newToken();
 
     const server = new ApprovalServer(
       workspaceRoot,
-      token,
+      approvalToken,
       (payload) => reviewEdit(payload, proposedContent),
       log,
     );
@@ -344,6 +394,7 @@ export function activate(context: vscode.ExtensionContext): void {
     } catch (error) {
       void vscode.window.showErrorMessage(`Edit review: ${String(error)}`);
     }
+    controller.setApprovalToken(wanted ? approvalToken : undefined);
     void vscode.commands.executeCommand('setContext', 'agy:editReview', wanted);
     controller.accountChanged();
   };
@@ -389,27 +440,82 @@ export function activate(context: vscode.ExtensionContext): void {
       : cliPath);
   });
 
+  interface HistoryQuickPickItem extends vscode.QuickPickItem {
+    sessionId: string;
+    sessionTitle: string;
+  }
+
   command('agy.showHistory', async () => {
-    const sessions = controller.history();
-    if (sessions.length === 0) {
+    const allSessions = store.history();
+    if (allSessions.length === 0) {
       void vscode.window.showInformationMessage('No previous Antigravity conversations yet.');
       return;
     }
 
-    const picked = await vscode.window.showQuickPick(
-      sessions.map((s) => ({
-        label: `$(comment-discussion) ${s.title}`,
-        description: relativeTime(s.updatedAt),
-        detail: `${s.messages.filter((m) => m.role === 'user').length} messages · ${s.cwd}`,
-        id: s.id,
-      })),
-      { placeHolder: 'Resume a conversation', matchOnDetail: true },
-    );
-    if (!picked) return;
+    const quickPick = vscode.window.createQuickPick<HistoryQuickPickItem>();
+    quickPick.placeholder = 'Resume a conversation (or click the trash icon to delete)';
+    quickPick.matchOnDetail = true;
+    quickPick.matchOnDescription = true;
 
-    const session = store.get(picked.id);
-    if (session) controller.resume(session);
-    await vscode.commands.executeCommand('agy.chatView.focus');
+    const populateItems = () => {
+      const currentSessions = store.history();
+      if (currentSessions.length === 0) {
+        quickPick.items = [];
+        quickPick.placeholder = 'No previous conversations';
+        return currentSessions;
+      }
+      quickPick.items = currentSessions.map((s) => {
+        const isActive = s.id === controller.activeId;
+        const msgCount = s.messages.filter((m) => m.role === 'user').length;
+        return {
+          label: `${isActive ? '$(comment-discussion)' : '$(comment)'} ${s.title}`,
+          description: `${relativeTime(s.updatedAt)}${isActive ? ' (Current)' : ''}`,
+          detail: `${msgCount} message${msgCount === 1 ? '' : 's'} · ${s.cwd}`,
+          sessionId: s.id,
+          sessionTitle: s.title,
+          buttons: [
+            {
+              iconPath: new vscode.ThemeIcon('trash'),
+              tooltip: 'Delete conversation',
+            },
+          ],
+        };
+      });
+      return currentSessions;
+    };
+
+    populateItems();
+
+    quickPick.onDidTriggerItemButton(async (e) => {
+      const confirm = await vscode.window.showWarningMessage(
+        `Delete "${e.item.sessionTitle}"?`,
+        { modal: true, detail: 'The conversation is removed from history. Files it changed are not affected.' },
+        'Delete',
+      );
+      if (confirm !== 'Delete') return;
+
+      await controller.forget(e.item.sessionId);
+      sessionsTree.refresh();
+
+      const remaining = populateItems();
+      if (remaining.length === 0) {
+        quickPick.hide();
+        void vscode.window.showInformationMessage('All conversations deleted.');
+      }
+    });
+
+    quickPick.onDidAccept(async () => {
+      const selected = quickPick.selectedItems[0];
+      if (selected) {
+        quickPick.hide();
+        const session = store.get(selected.sessionId);
+        if (session) controller.resume(session);
+        await vscode.commands.executeCommand('agy.chatView.focus');
+      }
+    });
+
+    quickPick.onDidHide(() => quickPick.dispose());
+    quickPick.show();
   });
 
   command('agy.clearHistory', async () => {

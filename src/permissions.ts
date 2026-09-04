@@ -22,6 +22,13 @@ const WRITE_TOOLS = new Set([
   'notebook_edit',
 ]);
 
+/**
+ * Tools the edit-review hook watches. Only these: a hook `allow` does not grant
+ * the CLI's own permission check (verified against agy 1.1.19), so matching
+ * commands too would add a dialog per command and still let the run die.
+ */
+export const EDIT_TOOLS = [...WRITE_TOOLS];
+
 /** Parameter keys the CLI uses for a file path, in priority order. */
 const PATH_KEYS = ['TargetFile', 'AbsolutePath', 'FilePath', 'Path', 'file_path'];
 
@@ -46,18 +53,39 @@ export function commandBinary(commandLine: string): string {
   return commandLine.trim();
 }
 
+export function ruleForDeniedError(message: string | undefined): DeniedTool | undefined {
+  if (!message || !/permission/i.test(message)) return undefined;
+
+  const command = message.match(/permission check failed for command\s+"([^"]+)"/i)
+    ?? message.match(/user denied permission to run command:\s*([^\n]+)/i);
+  if (command?.[1]) {
+    const commandLine = command[1].trim();
+    return {
+      toolName: 'run_command',
+      rule: `command(${commandBinary(commandLine)})`,
+      detail: commandLine,
+    };
+  }
+
+  const write = message.match(/permission check failed for (?:write_file|write_to_file|replace_file_content|multi_replace_file_content|sed_file|notebook_edit)\s+"([^"]+)"/i);
+  if (write?.[1]) {
+    const path = write[1].trim();
+    return {
+      toolName: 'write_file',
+      rule: `write_file(${path})`,
+      detail: path,
+    };
+  }
+
+  return undefined;
+}
+
 /**
- * Map a blocked tool call to the `action(target)` rule that would allow it.
- * Returns undefined when the step is not a permission denial.
+ * The `action(target)` rule that would let this tool call through, whether it
+ * was blocked already or is only about to be. Undefined for tools the CLI
+ * never gates, so callers can tell "needs permission" from "always allowed".
  */
-export function ruleForDeniedStep(step: StepUpdate): DeniedTool | undefined {
-  if (step.step_type !== 'tool' || step.state !== 'ERROR') return undefined;
-  const message = step.tool_info?.error?.message ?? '';
-  if (!/permission/i.test(message)) return undefined;
-
-  const toolName = step.tool_name ?? step.tool_info?.name ?? 'unknown';
-  const params = step.tool_info?.parameters;
-
+export function ruleForTool(toolName: string, params?: Record<string, unknown>): DeniedTool | undefined {
   if (COMMAND_TOOLS.has(toolName)) {
     const commandLine = firstString(params, ['CommandLine', 'Command', 'command']) ?? '';
     const binary = commandBinary(commandLine);
@@ -81,7 +109,31 @@ export function ruleForDeniedStep(step: StepUpdate): DeniedTool | undefined {
     return { toolName, rule: 'mcp', detail: 'MCP tool' };
   }
 
-  return { toolName, rule: toolName, detail: message.split('\n')[0] ?? toolName };
+  return undefined;
+}
+
+/**
+ * Map a blocked tool call to the `action(target)` rule that would allow it.
+ * Returns undefined when the step is not a permission denial.
+ */
+export function ruleForDeniedStep(step: StepUpdate): DeniedTool | undefined {
+  if (step.step_type !== 'tool' || step.state !== 'ERROR') return undefined;
+  const message = step.tool_info?.error?.message ?? '';
+  if (!/permission/i.test(message)) return undefined;
+
+  const toolName = step.tool_name ?? step.tool_info?.name ?? 'unknown';
+  return ruleForTool(toolName, step.tool_info?.parameters)
+    ?? { toolName, rule: toolName, detail: message.split('\n')[0] ?? toolName };
+}
+
+/**
+ * Why our own PreToolUse hook refused the call, if it did. There is no rule to
+ * add for these: the answer came from the review dialog, not the allowlist.
+ */
+export function hookDenialReason(message: string | undefined): string | undefined {
+  const denial = message?.match(/tool call denied by pre-tool hook:\s*(.*)/i);
+  if (!denial) return undefined;
+  return denial[1].trim() || 'The edit was rejected in VS Code.';
 }
 
 export function readSettings(path = SETTINGS_PATH): Settings {
